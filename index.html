@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agent Admin Control Panel</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Bootstrap Icons CDN -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <!-- Supabase JS Client -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        lime: {
+                            DEFAULT: '#CCFF00', // Electric High-Contrast Lime
+                            hover: '#b8e600',
+                            dim: '#CCFF0020',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"Segoe UI"', 'Roboto', 'sans-serif'],
+                        mono: ['"SF Mono"', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Smooth Apple-style transitions */
+        * {
+            transition: property transform, opacity, background-color, border-color;
+            transition-duration: 200ms;
+            transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #000000;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #222222;
+            border-radius: 99px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #CCFF00;
+        }
+
+        .backdrop-blur-apple {
+            backdrop-filter: blur(20px) saturate(180%);
+            -webkit-backdrop-filter: blur(20px) saturate(180%);
+        }
+    </style>
+</head>
+<body class="bg-black text-white min-h-screen font-sans selection:bg-lime selection:text-black antialiased">
+
+    <!-- Top Navigation Header -->
+    <header class="bg-black/80 border-b border-white/10 px-4 sm:px-6 py-3.5 sticky top-0 z-30 backdrop-blur-apple flex flex-wrap justify-between items-center gap-3">
+        <div class="flex items-center space-x-3">
+            <div class="h-8 w-8 bg-lime rounded-lg flex items-center justify-center text-black font-bold shadow-[0_0_15px_rgba(204,255,0,0.3)]">
+                <i class="bi bi-display text-lg"></i>
+            </div>
+            <div>
+                <h1 class="text-base font-semibold tracking-tight text-white flex items-center gap-2">
+                    Agent Operations
+                </h1>
+            </div>
+        </div>
+        
+        <div class="flex items-center gap-2 sm:gap-3">
+            <div id="agent-count" class="text-xs font-mono bg-white/5 border border-white/10 text-gray-400 px-3 py-1.5 rounded-full flex items-center gap-2">
+                <i class="bi bi-cpu text-lime"></i> Loading systems...
+            </div>
+            <button onclick="fetchAgents()" class="h-8 w-8 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 hover:text-lime active:scale-95 transition">
+                <i class="bi bi-arrow-clockwise"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="max-w-7xl mx-auto p-3 sm:p-6 lg:p-8">
+        <div id="agents-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+            <!-- Dynamic Agent Cards -->
+        </div>
+    </main>
+
+    <!-- Slide-over Gallery Modal -->
+    <div id="gallery-modal" class="fixed inset-0 bg-black/80 backdrop-blur-apple z-40 hidden flex justify-end opacity-0 transition-opacity duration-300">
+        <div id="gallery-panel" class="bg-black/90 w-full sm:max-w-xl h-full p-4 sm:p-6 border-l border-white/10 flex flex-col transform translate-x-full transition-transform duration-300">
+            <!-- Modal Header -->
+            <div class="flex justify-between items-center pb-4 border-b border-white/10">
+                <div class="flex items-center gap-3">
+                    <div class="h-10 w-10 bg-white/5 border border-white/10 rounded-xl flex items-center justify-center text-lime">
+                        <i class="bi bi-images text-lg"></i>
+                    </div>
+                    <div>
+                        <h2 id="modal-device-title" class="text-base font-semibold text-white truncate max-w-[200px] sm:max-w-xs">Device Captures</h2>
+                        <p id="modal-device-subtitle" class="text-xs text-gray-400 font-mono">ID: --</p>
+                    </div>
+                </div>
+                <button onclick="closeGalleryModal()" class="h-9 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium flex items-center gap-2 active:scale-95 transition">
+                    <i class="bi bi-x-lg"></i> Close
+                </button>
+            </div>
+
+            <!-- Modal Body -->
+            <div id="modal-grid" class="flex-1 overflow-y-auto my-4 space-y-4 pr-1">
+                <!-- Screenshots dynamically inserted -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Fullscreen Lightbox Overlay -->
+    <div id="fullscreen-lightbox" class="fixed inset-0 bg-black/95 backdrop-blur-apple z-50 hidden flex flex-col justify-between p-4 sm:p-8 opacity-0 transition-opacity duration-300">
+        <!-- Top Bar -->
+        <div class="flex justify-between items-center z-10">
+            <div class="flex items-center gap-3">
+                <div class="h-2 w-2 rounded-full bg-lime animate-pulse"></div>
+                <span id="lightbox-filename" class="text-xs font-mono text-gray-400 truncate max-w-[180px] sm:max-w-md">capture.webp</span>
+            </div>
+            
+            <button onclick="closeFullscreen()" class="bg-white text-black hover:bg-lime font-semibold text-xs px-4 py-2 rounded-full shadow-lg flex items-center gap-2 transform active:scale-95 transition">
+                <i class="bi bi-arrow-left"></i> Go Back
+            </button>
+        </div>
+
+        <!-- Expanded Image Stage -->
+        <div class="flex-1 flex items-center justify-center p-2 sm:p-6 overflow-hidden">
+            <img id="lightbox-img" src="" class="max-h-full max-w-full object-contain rounded-xl border border-white/10 shadow-2xl transition-transform duration-300">
+        </div>
+
+        <!-- Bottom Action Bar -->
+        <div class="flex justify-center gap-3 z-10">
+            <a id="lightbox-download-btn" href="#" download class="bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-medium px-5 py-2.5 rounded-full flex items-center gap-2 backdrop-blur transition active:scale-95">
+                <i class="bi bi-download text-lime"></i> Save Image
+            </a>
+        </div>
+    </div>
+
+    <!-- Application Script -->
+    <script>
+        // Supabase Setup
+        const SUPABASE_URL = 'https://tuswroxesierqcdminfl.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR1c3dyb3hlc2llcnFjZG1pbmZsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ5NzM4OTQsImV4cCI6MjEwMDU0OTg5NH0.OjdHEF2gwJwGd_cCxFys98b9IQL3NxWYrPfyuAx8n4w';
+        
+        const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        // Fetch Devices
+        async function fetchAgents() {
+            const { data, error } = await supabaseClient.from('devices').select('*').order('last_seen', { ascending: false });
+            if (error) {
+                console.error('Database Error:', error);
+                return;
+            }
+            renderAgents(data);
+        }
+
+        // Rename Device Function
+        async function editDeviceName(id, currentName) {
+            const newName = prompt('Enter new Agent Name:', currentName);
+            if (newName === null || newName.trim() === '') return;
+
+            const { error } = await supabaseClient
+                .from('devices')
+                .update({ device_name: newName.trim() })
+                .eq('id', id);
+
+            if (error) {
+                alert('Failed to rename device: ' + error.message);
+            } else {
+                fetchAgents();
+            }
+        }
+
+        // Toggle Pause / Resume
+        async function togglePauseAgent(id, isCurrentlyPaused) {
+            const nextState = !isCurrentlyPaused;
+            const newStatus = nextState ? 'paused' : 'online';
+
+            const { error } = await supabaseClient
+                .from('devices')
+                .update({ status: newStatus })
+                .eq('id', id);
+
+            if (error) {
+                alert('Failed to update status: ' + error.message);
+            } else {
+                fetchAgents();
+            }
+        }
+
+        // Delete Device Entry
+        async function deleteAgent(id, deviceName) {
+            if (!confirm(`Are you sure you want to delete "${deviceName}" (${id})?`)) return;
+
+            const { error } = await supabaseClient
+                .from('devices')
+                .delete()
+                .eq('id', id);
+
+            if (error) {
+                alert('Failed to delete agent: ' + error.message);
+            } else {
+                fetchAgents();
+            }
+        }
+
+        // Update Threshold
+        async function updateThreshold(id, newThreshold) {
+            const secs = parseInt(newThreshold, 10);
+            if (isNaN(secs) || secs < 5) {
+                alert('Enter a valid threshold (min 5 seconds).');
+                return;
+            }
+
+            const { error } = await supabaseClient
+                .from('devices')
+                .update({ away_threshold_secs: secs })
+                .eq('id', id);
+
+            if (error) {
+                alert('Failed to update: ' + error.message);
+            } else {
+                fetchAgents();
+            }
+        }
+
+        // Render UI Cards
+        function renderAgents(agents) {
+            const container = document.getElementById('agents-container');
+            const countBadge = document.getElementById('agent-count');
+            container.innerHTML = '';
+
+            countBadge.innerHTML = `<i class="bi bi-cpu text-lime"></i> Total Agents: ${agents ? agents.length : 0}`;
+
+            if (!agents || agents.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-full bg-white/5 border border-white/10 rounded-2xl p-8 sm:p-12 text-center">
+                        <i class="bi bi-hdd-rack text-4xl text-gray-600 mb-3 block"></i>
+                        <p class="text-gray-400 text-sm">No registered tracking agents found.</p>
+                    </div>`;
+                return;
+            }
+
+            const nowMs = Date.now();
+
+            agents.forEach(agent => {
+                let rawDateStr = agent.last_seen || '';
+                if (rawDateStr && !rawDateStr.endsWith('Z') && !rawDateStr.includes('+')) {
+                    rawDateStr += 'Z';
+                }
+                
+                const lastSeenMs = new Date(rawDateStr).getTime();
+                const diffSeconds = Math.floor((nowMs - lastSeenMs) / 1000);
+
+                const isPaused = agent.status === 'paused';
+                const isOffline = !isPaused && (isNaN(lastSeenMs) || diffSeconds > 90);
+
+                let statusBadge = '';
+                if (isPaused) {
+                    statusBadge = '<span class="bg-gray-500/20 text-gray-300 border border-gray-500/30 px-2.5 py-1 rounded-full text-[10px] font-mono tracking-wider flex items-center gap-1.5"><i class="bi bi-pause-circle-fill text-[10px]"></i> PAUSED</span>';
+                } else if (isOffline) {
+                    statusBadge = '<span class="bg-red-500/10 text-red-400 border border-red-500/20 px-2.5 py-1 rounded-full text-[10px] font-mono tracking-wider flex items-center gap-1.5"><i class="bi bi-record-fill text-[8px] animate-pulse"></i> OFFLINE</span>';
+                } else if (agent.status === 'away') {
+                    statusBadge = '<span class="bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2.5 py-1 rounded-full text-[10px] font-mono tracking-wider flex items-center gap-1.5"><i class="bi bi-record-fill text-[8px]"></i> AWAY</span>';
+                } else {
+                    statusBadge = '<span class="bg-lime/10 text-lime border border-lime/30 px-2.5 py-1 rounded-full text-[10px] font-mono tracking-wider flex items-center gap-1.5"><i class="bi bi-record-fill text-[8px] animate-pulse"></i> ONLINE</span>';
+                }
+
+                let relativeTimeStr = 'Unknown';
+                if (!isNaN(diffSeconds)) {
+                    if (diffSeconds < 60) relativeTimeStr = `${diffSeconds}s ago`;
+                    else if (diffSeconds < 3600) relativeTimeStr = `${Math.floor(diffSeconds / 60)}m ago`;
+                    else relativeTimeStr = new Date(lastSeenMs).toLocaleTimeString();
+                }
+
+                const card = `
+                    <div class="bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-5 hover:border-lime/40 transition-all flex flex-col justify-between group">
+                        <div>
+                            <!-- Card Header -->
+                            <div class="flex justify-between items-start mb-3 gap-2">
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center gap-2">
+                                        <h2 class="text-sm font-semibold text-white group-hover:text-lime transition-colors truncate">${agent.device_name || 'Agent PC'}</h2>
+                                        <button onclick="editDeviceName('${agent.id}', '${(agent.device_name || '').replace(/'/g, "\\'")}')" class="text-gray-500 hover:text-white transition text-xs" title="Edit PC Name">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+                                    </div>
+                                    <p class="text-[11px] text-gray-500 font-mono mt-0.5 truncate">${agent.id}</p>
+                                </div>
+                                <div class="flex items-center gap-2 flex-shrink-0">
+                                    ${statusBadge}
+                                    <button onclick="deleteAgent('${agent.id}', '${(agent.device_name || 'Agent PC').replace(/'/g, "\\'")}')" class="text-gray-500 hover:text-red-400 p-1 transition text-xs" title="Delete PC Card">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Controls Toolbar -->
+                            <div class="mb-4 bg-black/50 p-2.5 sm:p-3 rounded-xl border border-white/5 space-y-2.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <label class="text-[11px] font-medium text-gray-400 flex items-center gap-1">
+                                        <i class="bi bi-clock-history text-lime"></i> Away Threshold (s)
+                                    </label>
+                                    <button onclick="togglePauseAgent('${agent.id}', ${isPaused})" 
+                                        class="px-2.5 py-1 text-[11px] font-medium rounded-lg border transition ${isPaused ? 'bg-lime text-black border-lime font-semibold' : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/10'}">
+                                        <i class="bi ${isPaused ? 'bi-play-fill' : 'bi-pause-fill'}"></i> ${isPaused ? 'Resume' : 'Pause'}
+                                    </button>
+                                </div>
+                                
+                                <div class="flex gap-2">
+                                    <input type="number" id="thresh-${agent.id}" value="${agent.away_threshold_secs || 300}" 
+                                        class="bg-white/5 border border-white/10 text-white text-xs font-mono rounded-lg px-3 py-1.5 w-full focus:outline-none focus:border-lime transition">
+                                    <button onclick="updateThreshold('${agent.id}', document.getElementById('thresh-${agent.id}').value)" 
+                                        class="bg-lime hover:bg-lime-hover text-black font-semibold text-xs px-3 py-1.5 rounded-lg active:scale-95 transition flex-shrink-0">
+                                        Save
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Main Screenshot View -->
+                            <div class="mb-4">
+                                <div class="flex justify-between items-center mb-2">
+                                    <span class="text-xs text-gray-400 font-medium">Live Stream Frame</span>
+                                    <button onclick="openGalleryModal('${agent.id}', '${(agent.device_name || 'Agent PC').replace(/'/g, "\\'")}')" 
+                                        class="text-xs text-lime hover:underline font-medium flex items-center gap-1">
+                                        <i class="bi bi-grid-3x3-gap"></i> View
+                                    </button>
+                                </div>
+                                
+                                ${agent.latest_screenshot_url 
+                                    ? `<div class="relative group/img rounded-xl overflow-hidden border border-white/10 bg-black cursor-pointer" onclick="openFullscreen('${agent.latest_screenshot_url}', '${agent.id}_latest.webp')">
+                                            <img src="${agent.latest_screenshot_url}" class="w-full h-36 sm:h-40 object-cover group-hover/img:scale-105 transition-transform duration-300">
+                                            <div class="absolute inset-0 bg-black/40 opacity-0 group-hover/img:opacity-100 transition flex items-center justify-center gap-2">
+                                                <span class="bg-black/80 text-white text-xs px-3 py-1.5 rounded-full border border-white/20 flex items-center gap-1.5 backdrop-blur">
+                                                    <i class="bi bi-arrows-angle-expand text-lime"></i> Fullscreen
+                                                </span>
+                                            </div>
+                                       </div>` 
+                                    : `<div class="bg-black/60 h-36 sm:h-40 rounded-xl flex items-center justify-center text-xs text-gray-600 border border-dashed border-white/10">
+                                            <i class="bi bi-camera-video-off mr-2"></i> Frame unavailable
+                                       </div>`}
+                            </div>
+                        </div>
+
+                        <!-- Card Footer -->
+                        <div class="pt-3 border-t border-white/5 flex justify-between items-center text-[11px] text-gray-500 font-mono">
+                            <span>Last Heartbeat</span>
+                            <span class="text-gray-300">${relativeTimeStr}</span>
+                        </div>
+                    </div>
+                `;
+                container.innerHTML += card;
+            });
+        }
+
+        // Open Side Gallery Modal
+        async function openGalleryModal(deviceId, deviceName) {
+            const modal = document.getElementById('gallery-modal');
+            const panel = document.getElementById('gallery-panel');
+            const modalGrid = document.getElementById('modal-grid');
+            
+            document.getElementById('modal-device-title').innerText = deviceName;
+            document.getElementById('modal-device-subtitle').innerText = `ID: ${deviceId}`;
+            
+            modalGrid.innerHTML = `<div class="p-8 text-center text-gray-500 text-xs font-mono"><i class="bi bi-arrow-repeat animate-spin text-lime text-lg block mb-2"></i> Querying Storage Bucket...</div>`;
+            
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                panel.classList.remove('translate-x-full');
+            }, 10);
+
+            const { data, error } = await supabaseClient
+                .storage
+                .from('screenshots')
+                .list(deviceId, { limit: 50, sortBy: { column: 'created_at', order: 'desc' } });
+
+            if (error || !data || data.length === 0) {
+                modalGrid.innerHTML = `<div class="p-8 text-center text-gray-500 text-xs">No screenshot logs registered for this system.</div>`;
+                return;
+            }
+
+            modalGrid.innerHTML = '';
+            data.forEach(file => {
+                if (file.name === '.emptyFolderPlaceholder') return;
+
+                const { data: publicUrlData } = supabaseClient
+                    .storage
+                    .from('screenshots')
+                    .getPublicUrl(`${deviceId}/${file.name}`);
+
+                const imageUrl = publicUrlData.publicUrl;
+                const uploadTime = new Date(file.created_at || file.updated_at).toLocaleString();
+
+                const item = `
+                    <div class="bg-white/5 border border-white/10 rounded-xl p-3 space-y-2 group hover:border-lime/40 transition">
+                        <div class="flex justify-between items-center text-xs text-gray-400 font-mono">
+                            <span class="truncate max-w-[180px] sm:max-w-xs">${uploadTime}</span>
+                            <div class="flex gap-2 flex-shrink-0">
+                                <button onclick="openFullscreen('${imageUrl}', '${file.name}')" class="text-lime hover:underline flex items-center gap-1">
+                                    <i class="bi bi-arrows-angle-expand"></i> Expand
+                                </button>
+                                <a href="${imageUrl}" download="${file.name}" target="_blank" class="text-gray-400 hover:text-white">
+                                    <i class="bi bi-download"></i>
+                                </a>
+                            </div>
+                        </div>
+                        <img src="${imageUrl}" onclick="openFullscreen('${imageUrl}', '${file.name}')" class="w-full rounded-lg border border-black cursor-pointer hover:opacity-90 transition">
+                    </div>
+                `;
+                modalGrid.innerHTML += item;
+            });
+        }
+
+        // Close Side Gallery
+        function closeGalleryModal() {
+            const modal = document.getElementById('gallery-modal');
+            const panel = document.getElementById('gallery-panel');
+            
+            panel.classList.add('translate-x-full');
+            modal.classList.add('opacity-0');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 300);
+        }
+
+        // Open Fullscreen Lightbox
+        function openFullscreen(url, filename) {
+            const lightbox = document.getElementById('fullscreen-lightbox');
+            const img = document.getElementById('lightbox-img');
+            const nameLabel = document.getElementById('lightbox-filename');
+            const downloadBtn = document.getElementById('lightbox-download-btn');
+
+            img.src = url;
+            nameLabel.innerText = filename;
+            downloadBtn.href = url;
+
+            lightbox.classList.remove('hidden');
+            setTimeout(() => {
+                lightbox.classList.remove('opacity-0');
+            }, 10);
+        }
+
+        // Close Fullscreen Lightbox
+        function closeFullscreen() {
+            const lightbox = document.getElementById('fullscreen-lightbox');
+            lightbox.classList.add('opacity-0');
+            setTimeout(() => {
+                lightbox.classList.add('hidden');
+                document.getElementById('lightbox-img').src = '';
+            }, 300);
+        }
+
+        // Keyboard Shortcut Support
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeFullscreen();
+                closeGalleryModal();
+            }
+        });
+
+        // Initialize Realtime Sync
+        fetchAgents();
+        
+        supabaseClient
+            .channel('devices-realtime')
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'devices' }, () => {
+                fetchAgents();
+            })
+            .subscribe();
+
+        // 15s Polling Fallback
+        setInterval(fetchAgents, 15000);
+    </script>
+</body>
+</html>
